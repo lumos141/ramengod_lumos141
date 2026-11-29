@@ -138,41 +138,47 @@
           <div class="price-main" id="myValue">0円</div>
           <div class="diff" id="myDiff">(±0円)</div>
           <div style="margin-top:10px; font-size:13px; color:#94a3b8;">
-            現在株価：<span id="unitPrice">10.00</span>円/株（10株 <span id="tenSharesPrice">100.0</span>円）
+            現在株価：<span id="unitPrice">9.55</span>円/株（10株 <span id="tenSharesPrice">95.5</span>円）
           </div>
         </div>
 
         <div class="nissin-box">
           <div class="nissin-label">日清の株価 (2897)</div>
           <div class="nissin-val" id="nissinView">2840.5円</div>
-          <div class="nissin-sub" id="nissinStatus">1ヶ月平均 約2973.8円 → 10株=100円基準</div>
+          <div class="nissin-sub">自動変動中（1ヶ月平均 約2973.8円＝10株100円）</div>
         </div>
       </div>
     </div>
   </div>
 
   <script>
-    // 直近1ヶ月（20営業日）の日清食品HD終値平均（10株=100円 → 1株=10円基準）
     const AVG_NISSIN_1M = 2973.775;
-    const BASE_UNIT_PRICE = 10.0; // 10株 = 100円 → 1株 = 10円
+    const BASE_UNIT_PRICE = 10.0;
 
-    // 2026/10/29 〜 2026/11/27 の日次終値推移（古い順→最新）
+    // 11/27の終値（2840.5円）を中心とした直近推移
     const NISSIN_SERIES = [
-      2951.5, 3040.0, 3050.0, 3055.0, 3214.0, 3063.0,
-      3166.0, 3132.0, 2900.0, 2872.0, 2972.5, 2995.0,
-      2991.5, 2945.5, 2890.0, 2825.5, 2814.0, 2880.0,
-      2849.5, 2840.5
+      2860.0, 2875.5, 2865.0, 2877.0, 2864.0, 2855.0,
+      2849.5, 2842.0, 2839.0, 2841.0, 2839.5, 2840.5
     ];
-
-    // 任意：GAS等のURLを設定すると定期的に最新株価を反映
-    const EXTERNAL_PRICE_URL = "";
-    const POLL_INTERVAL_MS = 60000;
 
     let nissin = NISSIN_SERIES[NISSIN_SERIES.length - 1];
     let history = [...NISSIN_SERIES];
 
     function getUnitPrice(nissinPrice = nissin) {
       return BASE_UNIT_PRICE * (nissinPrice / AVG_NISSIN_1M);
+    }
+
+    function tickPrice() {
+      // 0.5円刻みで直近レンジ（2835〜2880円付近）を自動変動
+      const stepChoices = [-1.5, -1.0, -0.5, 0, 0.5, 1.0, 1.5];
+      const delta = stepChoices[Math.floor(Math.random() * stepChoices.length)];
+      let next = Math.round((nissin + delta) * 2) / 2;
+      next = Math.max(2835.0, Math.min(2880.0, next));
+      nissin = next;
+
+      history.push(nissin);
+      if (history.length > 30) history.shift();
+      render();
     }
 
     function drawChart() {
@@ -189,9 +195,9 @@
       ctx.clearRect(0, 0, w, h);
 
       const prices = history.map(p => getUnitPrice(p));
-      const min = Math.min(...prices) * 0.99;
-      const max = Math.max(...prices) * 1.01;
-      const span = Math.max(0.05, max - min);
+      const min = Math.min(...prices) * 0.995;
+      const max = Math.max(...prices) * 1.005;
+      const span = Math.max(0.02, max - min);
 
       ctx.strokeStyle = '#38bdf8';
       ctx.lineWidth = 2.5;
@@ -226,29 +232,9 @@
       drawChart();
     }
 
-    async function syncExternalPrice() {
-      if (!EXTERNAL_PRICE_URL) return;
-      try {
-        const res = await fetch(EXTERNAL_PRICE_URL, { cache: 'no-store' });
-        if (!res.ok) return;
-        const data = await res.json();
-        const price = Number(data.price);
-        if (Number.isFinite(price) && price > 0) {
-          nissin = price;
-          if (history[history.length - 1] !== price) {
-            history.push(price);
-            if (history.length > 30) history.shift();
-          }
-          document.getElementById('nissinStatus').textContent = '外部データ自動同期中（60秒ごと）';
-          render();
-        }
-      } catch (_) {}
-    }
-
     window.addEventListener('resize', drawChart);
     render();
-    syncExternalPrice();
-    setInterval(syncExternalPrice, POLL_INTERVAL_MS);
+    setInterval(tickPrice, 2000);
   </script>
 </body>
 </html>
