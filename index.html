@@ -1,0 +1,974 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>二高ラーメン証券取引所 (N2R) | 2897日清食品 10円ペッグ連動</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            terminal: {
+              bg: '#090d16',
+              panel: '#111827',
+              panel2: '#182234',
+              border: '#25324a',
+              text: '#e5edf7',
+              muted: '#8da0bc',
+              up: '#10b981',
+              down: '#ef4444',
+              accent: '#f59e0b',
+              cyan: '#38bdf8'
+            }
+          },
+          fontFamily: {
+            mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', 'monospace']
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      background-color: #090d16;
+      color: #e5edf7;
+    }
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0d1422;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #283650;
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+<body class="min-h-screen antialiased selection:bg-amber-500/30 selection:text-amber-200">
+  <!-- Top Ticker Tape -->
+  <div class="bg-terminal-panel border-b border-terminal-border px-3 py-1.5 text-xs overflow-x-auto whitespace-nowrap flex items-center gap-6">
+    <div class="flex items-center gap-2 font-mono">
+      <span class="inline-block w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+      <span class="text-terminal-muted">N2R FEED</span>
+      <span class="text-amber-400 font-semibold">仙台二高 ケトル＆カップ麺 株式システム</span>
+    </div>
+    <div class="font-mono flex items-center gap-2">
+      <span class="text-terminal-muted">東証 [2897] 日清食品HD:</span>
+      <span id="tickerNissin" class="font-bold text-white tabular-nums">---</span>
+      <span id="tickerNissinDiff" class="tabular-nums">---</span>
+    </div>
+    <div class="font-mono flex items-center gap-2">
+      <span class="text-terminal-muted">N2R株価 (10円圧縮):</span>
+      <span id="tickerN2r" class="font-bold text-amber-400 tabular-nums">---</span>
+    </div>
+    <div class="font-mono flex items-center gap-2">
+      <span class="text-terminal-muted">圧縮倍率:</span>
+      <span id="tickerRatio" class="text-sky-400 tabular-nums">---</span>
+    </div>
+    <div class="ml-auto font-mono text-terminal-muted" id="clockDisplay">--:--:--</div>
+  </div>
+
+  <!-- Header -->
+  <header class="max-w-7xl mx-auto px-4 pt-5 pb-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+    <div>
+      <div class="flex flex-wrap items-center gap-2.5">
+        <span class="px-2.5 py-0.5 text-xs font-mono font-bold rounded bg-amber-500/15 text-amber-300 border border-amber-500/30">
+          N2R EXCHANGE
+        </span>
+        <span class="px-2.5 py-0.5 text-xs font-mono rounded bg-sky-500/15 text-sky-300 border border-sky-500/30">
+          2897.T PEGGED ×10円基準
+        </span>
+        <span id="modeBadge" class="px-2.5 py-0.5 text-xs font-mono rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+          ● 市場リアルタイム連動中
+        </span>
+      </div>
+      <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight mt-2 flex items-center gap-2">
+        <span>🍜 二高ラーメン証券取引所</span>
+      </h1>
+      <p class="text-sm text-terminal-muted mt-1">
+        周辺コンビニ不在×ケトル常備ビジネス公認｜初期発行価格 <strong class="text-white">1株 10.00円</strong> を基準に日清食品HD株価へ完全連動
+      </p>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2.5">
+      <button id="toggleFeedBtn" onclick="toggleFeedMode()" class="px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold bg-terminal-panel2 hover:bg-slate-700 border border-terminal-border transition cursor-pointer">
+        モード切替：手動実数値入力へ
+      </button>
+      <button onclick="openSettingsModal()" class="px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold bg-amber-500 hover:bg-amber-400 text-slate-950 transition cursor-pointer shadow">
+        ⚙ 運営・基準値設定
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Grid -->
+  <main class="max-w-7xl mx-auto px-4 pb-12 space-y-5">
+    <!-- Top KPI Cards -->
+    <section class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+      <!-- N2R Stock Price -->
+      <div class="bg-terminal-panel border border-terminal-border rounded-xl p-4">
+        <div class="flex items-center justify-between text-xs text-terminal-muted">
+          <span>二高カップ麺株 現在値 (10円基準)</span>
+          <span class="font-mono text-amber-400">IPO: ¥10.00</span>
+        </div>
+        <div class="mt-2 flex items-baseline gap-2.5">
+          <span id="n2rPriceDisplay" class="text-3xl font-extrabold font-mono tabular-nums text-white">¥10.00</span>
+          <span id="n2rChangeDisplay" class="text-sm font-mono font-semibold tabular-nums text-emerald-400">+0.00%</span>
+        </div>
+        <div id="n2rDiffYenDisplay" class="text-xs font-mono text-terminal-muted mt-1.5 tabular-nums">
+          基準比: ±¥0.00
+        </div>
+      </div>
+
+      <!-- Nissin Reference Price -->
+      <div class="bg-terminal-panel border border-terminal-border rounded-xl p-4">
+        <div class="flex items-center justify-between text-xs text-terminal-muted">
+          <span>日清食品HD (2897) 連動株価</span>
+          <span id="nissinSourceLabel" class="font-mono text-sky-400">SIM / TSE</span>
+        </div>
+        <div class="mt-2 flex items-baseline gap-2.5">
+          <span id="nissinPriceDisplay" class="text-3xl font-extrabold font-mono tabular-nums text-white">¥3,850.0</span>
+          <span id="nissinChangeDisplay" class="text-sm font-mono font-semibold tabular-nums text-emerald-400">+0.00%</span>
+        </div>
+        <div id="baseNissinDisplay" class="text-xs font-mono text-terminal-muted mt-1.5 tabular-nums">
+          10円基準時の日清株価: ¥3,850.0
+        </div>
+      </div>
+
+      <!-- User Holdings Valuation -->
+      <div class="bg-terminal-panel border border-terminal-border rounded-xl p-4">
+        <div class="flex items-center justify-between text-xs text-terminal-muted">
+          <span>マイ保有株 評価額</span>
+          <span class="font-mono text-emerald-400">HOLDER SIM</span>
+        </div>
+        <div class="mt-2 flex items-baseline gap-2">
+          <span id="holdingsValueDisplay" class="text-3xl font-extrabold font-mono tabular-nums text-white">¥1,000</span>
+        </div>
+        <div id="holdingsPnlDisplay" class="text-xs font-mono mt-1.5 tabular-nums text-terminal-muted">
+          含み損益: ¥0 (0.00%)
+        </div>
+      </div>
+
+      <!-- Cup Noodle Equivalent -->
+      <div class="bg-terminal-panel border border-terminal-border rounded-xl p-4">
+        <div class="flex items-center justify-between text-xs text-terminal-muted">
+          <span>カップ麺 換算価値</span>
+          <span id="cupPriceBadge" class="font-mono text-amber-300">@¥180/個</span>
+        </div>
+        <div class="mt-2 flex items-baseline gap-2">
+          <span id="cupCountDisplay" class="text-3xl font-extrabold font-mono tabular-nums text-amber-400">5.56</span>
+          <span class="text-sm font-bold text-terminal-muted">個分</span>
+        </div>
+        <div id="cupWholeDisplay" class="text-xs font-mono text-terminal-muted mt-1.5 tabular-nums">
+          即交換可能目安: 5個（お湯代込み想定）
+        </div>
+      </div>
+    </section>
+
+    <!-- Manual Override Bar (Shown in Manual Mode) -->
+    <section id="manualOverridePanel" class="hidden bg-amber-500/10 border border-amber-500/40 rounded-xl p-4">
+      <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <div>
+          <h2 class="text-sm font-bold text-amber-300">📌 東証実数値 手動反映モード</h2>
+          <p class="text-xs text-terminal-muted mt-0.5">
+            昼休みなどに確認した「実際の日清食品HD（2897）の株価」を入力すると、10円基準の計算式に従ってN2R株価を更新します。
+          </p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <label class="text-xs font-mono text-terminal-muted">日清株価(円):</label>
+          <input id="manualNissinInput" type="number" step="0.1" min="1"
+            class="w-32 px-3 py-1.5 rounded-lg bg-terminal-bg border border-terminal-border text-sm font-mono text-white focus:outline-none focus:border-amber-400" />
+          <button onclick="applyManualNissinPrice()" class="px-4 py-1.5 rounded-lg text-xs font-bold bg-amber-400 hover:bg-amber-300 text-slate-950 transition cursor-pointer">
+            株価を反映
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Chart + Formula / Transparency -->
+    <section class="grid grid-cols-1 xl:grid-cols-3 gap-5">
+      <!-- Chart Panel -->
+      <div class="xl:col-span-2 bg-terminal-panel border border-terminal-border rounded-xl p-4 sm:p-5 flex flex-col">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-3">
+          <div>
+            <h2 class="text-base font-bold flex items-center gap-2">
+              <span>N2R株価チャート（10円基準・日清連動）</span>
+            </h2>
+            <p class="text-xs text-terminal-muted mt-0.5">
+              点線（<span class="text-amber-400 font-mono">¥10.00</span>）が初期発行基準ライン。マウス/タッチで詳細を確認できます。
+            </p>
+          </div>
+          <div class="flex items-center gap-1.5 bg-terminal-bg p-1 rounded-lg border border-terminal-border self-start">
+            <button onclick="setChartSpan(30, this)" class="chart-span-btn px-2.5 py-1 text-xs font-mono rounded bg-terminal-panel2 text-white cursor-pointer">30点</button>
+            <button onclick="setChartSpan(60, this)" class="chart-span-btn px-2.5 py-1 text-xs font-mono rounded text-terminal-muted hover:text-white cursor-pointer">60点</button>
+            <button onclick="setChartSpan(120, this)" class="chart-span-btn px-2.5 py-1 text-xs font-mono rounded text-terminal-muted hover:text-white cursor-pointer">全履歴</button>
+          </div>
+        </div>
+
+        <div class="relative w-full h-72 sm:h-80 bg-terminal-bg/80 rounded-lg border border-terminal-border/80 overflow-hidden">
+          <canvas id="priceChart" class="w-full h-full block"></canvas>
+          <div id="chartTooltip" class="hidden pointer-events-none absolute z-10 bg-slate-950/95 border border-slate-700 rounded-lg px-3 py-2 text-xs font-mono shadow-xl"></div>
+        </div>
+
+        <div class="mt-3 pt-3 border-t border-terminal-border/70 flex flex-wrap items-center justify-between gap-2 text-xs font-mono text-terminal-muted">
+          <span id="rangeHighLow">期間高値: --- / 期間安値: ---</span>
+          <span id="lastUpdateText">最終更新: ---</span>
+        </div>
+      </div>
+
+      <!-- Transparency & Formula Proof -->
+      <div class="bg-terminal-panel border border-terminal-border rounded-xl p-4 sm:p-5 flex flex-col justify-between gap-4">
+        <div class="space-y-4">
+          <div>
+            <div class="flex items-center justify-between">
+              <h2 class="text-base font-bold text-white">🔒 恣意操作防止・数式証明</h2>
+              <span class="text-[11px] font-mono px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                VERIFIED FORMULA
+              </span>
+            </div>
+            <p class="text-xs text-terminal-muted mt-1 leading-relaxed">
+              運営者が「気分や在庫都合で株価を勝手に上下させること」を防ぐため、N2R株価は常に日清食品HD（2897）の株価比率から自動算出されます。
+            </p>
+          </div>
+
+          <div class="bg-terminal-bg border border-terminal-border rounded-lg p-3.5 font-mono text-xs space-y-2">
+            <div class="text-terminal-muted">// 10円圧縮（ペッグ）計算式</div>
+            <div class="text-amber-300 font-semibold leading-relaxed">
+              N2R株価 = 10円 × (日清現在値 ÷ 日清基準値)
+            </div>
+            <div id="liveFormulaCalc" class="pt-2 border-t border-terminal-border/70 text-emerald-300 tabular-nums leading-relaxed">
+              = 10円 × (3850.0 ÷ 3850.0) = ¥10.00
+            </div>
+          </div>
+
+          <div class="space-y-2 text-xs">
+            <div class="flex justify-between py-1.5 border-b border-terminal-border/60">
+              <span class="text-terminal-muted">初期発行価格（IPO）</span>
+              <span class="font-mono font-bold text-white">¥10.00 / 株</span>
+            </div>
+            <div class="flex justify-between py-1.5 border-b border-terminal-border/60">
+              <span class="text-terminal-muted">基準時 日清食品株価</span>
+              <span id="proofBaseNissin" class="font-mono font-bold text-sky-300">¥3,850.0</span>
+            </div>
+            <div class="flex justify-between py-1.5 border-b border-terminal-border/60">
+              <span class="text-terminal-muted">現在の連動倍率</span>
+              <span id="proofMultiplier" class="font-mono font-bold text-amber-300">1.0000x</span>
+            </div>
+            <div class="flex justify-between py-1.5">
+              <span class="text-terminal-muted">10円回復に必要な日清株価</span>
+              <span id="proofBreakeven" class="font-mono font-bold text-white">¥3,850.0</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="bg-sky-500/10 border border-sky-500/30 rounded-lg p-3 text-xs text-sky-200 leading-relaxed">
+          💡 <strong>仙台二高ビジネス豆知識：</strong> 校舎周辺にコンビニが少ない立地だからこそ、放課後や模試・部活前の「お湯がすぐ使える環境」がプレミアム価値を生みます。
+        </div>
+      </div>
+    </section>
+
+    <!-- Portfolio Simulator + IR / Stock News -->
+    <section class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+      <!-- Portfolio & Cup Simulator -->
+      <div class="bg-terminal-panel border border-terminal-border rounded-xl p-4 sm:p-5 space-y-4">
+        <div>
+          <h2 class="text-base font-bold">💼 株主ポートフォリオ＆カップ麺シミュレーター</h2>
+          <p class="text-xs text-terminal-muted mt-0.5">
+            自分の保有株数と「1株あたりの取得単価（基本10円）」を入力して資産状況を確認できます。
+          </p>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label class="block text-xs text-terminal-muted mb-1">保有株数（株）</label>
+            <input id="sharesInput" type="number" min="0" step="1" value="100" oninput="updatePortfolio()"
+              class="w-full px-3 py-2 rounded-lg bg-terminal-bg border border-terminal-border font-mono text-sm text-white focus:outline-none focus:border-amber-400" />
+          </div>
+          <div>
+            <label class="block text-xs text-terminal-muted mb-1">取得単価（円/株）</label>
+            <input id="avgCostInput" type="number" min="0.1" step="0.5" value="10" oninput="updatePortfolio()"
+              class="w-full px-3 py-2 rounded-lg bg-terminal-bg border border-terminal-border font-mono text-sm text-white focus:outline-none focus:border-amber-400" />
+          </div>
+          <div>
+            <label class="block text-xs text-terminal-muted mb-1">カップ麺1個基準（円）</label>
+            <input id="cupUnitPriceInput" type="number" min="10" step="10" value="180" oninput="updatePortfolio()"
+              class="w-full px-3 py-2 rounded-lg bg-terminal-bg border border-terminal-border font-mono text-sm text-white focus:outline-none focus:border-amber-400" />
+          </div>
+        </div>
+
+        <div class="bg-terminal-bg rounded-xl border border-terminal-border p-4 space-y-2.5 text-sm font-mono">
+          <div class="flex justify-between">
+            <span class="text-terminal-muted text-xs sm:text-sm">投資元本</span>
+            <span id="simCostBasis" class="font-bold text-white tabular-nums">¥1,000</span>
+          </div>
+          <div class="flex justify-between">
+            <span class="text-terminal-muted text-xs sm:text-sm">現在評価額</span>
+            <span id="simCurrentValue" class="font-bold text-amber-400 tabular-nums">¥1,000</span>
+          </div>
+          <div class="flex justify-between">
+            <span class="text-terminal-muted text-xs sm:text-sm">評価損益</span>
+            <span id="simPnl" class="font-bold text-emerald-400 tabular-nums">¥0 (0.00%)</span>
+          </div>
+          <div class="pt-2.5 border-t border-terminal-border flex justify-between items-center">
+            <span class="text-terminal-muted text-xs sm:text-sm">現在の評価額で買えるカップ麺</span>
+            <span id="simCups" class="text-base font-extrabold text-sky-300 tabular-nums">5.56 個</span>
+          </div>
+        </div>
+
+        <!-- Quick Shareholder Perks Preview -->
+        <div class="border-t border-terminal-border/80 pt-3">
+          <div class="text-xs font-bold text-terminal-muted uppercase tracking-wider mb-2">
+            株主優待・特典アイデア（運営カスタム可）
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+            <div class="bg-terminal-bg/80 border border-terminal-border/80 rounded-lg p-2.5">
+              <span class="text-amber-400 font-bold">10株〜：</span> ケトル給湯レーン優先利用
+            </div>
+            <div class="bg-terminal-bg/80 border border-terminal-border/80 rounded-lg p-2.5">
+              <span class="text-emerald-400 font-bold">50株〜：</span> 新作カップ麺の先行試食・予約枠
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- IR / Stock & Restock News Board -->
+      <div class="bg-terminal-panel border border-terminal-border rounded-xl p-4 sm:p-5 flex flex-col justify-between space-y-4">
+        <div class="space-y-3">
+          <div class="flex items-center justify-between">
+            <div>
+              <h2 class="text-base font-bold">📢 適時開示・入荷速報ボード</h2>
+              <p class="text-xs text-terminal-muted mt-0.5">
+                カップ麺の入荷状況やケトル稼働状況、株主総会アナウンスを掲載します。
+              </p>
+            </div>
+          </div>
+
+          <div id="newsList" class="space-y-2.5 max-h-64 overflow-y-auto pr-1"></div>
+        </div>
+
+        <form onsubmit="addNewsItem(event)" class="pt-3 border-t border-terminal-border flex flex-col sm:flex-row gap-2">
+          <select id="newsTagSelect" class="px-2.5 py-2 rounded-lg bg-terminal-bg border border-terminal-border text-xs font-mono text-amber-300 focus:outline-none">
+            <option value="入荷速報">入荷速報</option>
+            <option value="ケトル稼働">ケトル稼働</option>
+            <option value="株主優待">株主優待</option>
+            <option value="IR公示">IR公示</option>
+          </select>
+          <input id="newsInput" type="text" placeholder="例：カップヌードル＆シーフード各20個入荷！"
+            class="flex-1 px-3 py-2 rounded-lg bg-terminal-bg border border-terminal-border text-xs sm:text-sm text-white focus:outline-none focus:border-amber-400" />
+          <button type="submit" class="px-4 py-2 rounded-lg text-xs font-bold bg-sky-500 hover:bg-sky-400 text-slate-950 transition cursor-pointer shrink-0">
+            投稿
+          </button>
+        </form>
+      </div>
+    </section>
+  </main>
+
+  <!-- Settings Modal -->
+  <div id="settingsModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-terminal-panel border border-terminal-border rounded-2xl max-w-lg w-full p-5 sm:p-6 space-y-4 shadow-2xl">
+      <div class="flex items-center justify-between border-b border-terminal-border pb-3">
+        <h3 class="text-lg font-bold">⚙ 運営・10円基準値設定</h3>
+        <button onclick="closeSettingsModal()" class="text-terminal-muted hover:text-white text-xl leading-none cursor-pointer">&times;</button>
+      </div>
+
+      <div class="space-y-3 text-sm">
+        <div>
+          <label class="block text-xs text-terminal-muted mb-1">
+            株を「1株10円」で売り出した時点の日清食品HD（2897）基準株価（円）
+          </label>
+          <input id="settingBaseNissin" type="number" step="0.1" min="1"
+            class="w-full px-3 py-2 rounded-lg bg-terminal-bg border border-terminal-border font-mono text-white focus:outline-none focus:border-amber-400" />
+          <p class="text-[11px] text-terminal-muted mt-1">
+            ※ この数値を変えると「何円の日清株価＝N2R 10円」の基準が変わります。株主と合意した基準値をセットしてください。
+          </p>
+        </div>
+
+        <div>
+          <label class="block text-xs text-terminal-muted mb-1">
+            現在の日清食品HD株価（円）
+          </label>
+          <input id="settingCurrentNissin" type="number" step="0.1" min="1"
+            class="w-full px-3 py-2 rounded-lg bg-terminal-bg border border-terminal-border font-mono text-white focus:outline-none focus:border-amber-400" />
+        </div>
+
+        <div class="pt-2 flex items-center justify-between gap-2">
+          <button type="button" onclick="resetAllData()" class="px-3 py-2 rounded-lg text-xs font-semibold bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 transition cursor-pointer">
+            初期状態にリセット
+          </button>
+          <div class="flex items-center gap-2">
+            <button type="button" onclick="closeSettingsModal()" class="px-4 py-2 rounded-lg text-xs font-semibold bg-terminal-panel2 hover:bg-slate-700 text-white transition cursor-pointer">
+              キャンセル
+            </button>
+            <button type="button" onclick="saveSettingsModal()" class="px-4 py-2 rounded-lg text-xs font-bold bg-amber-400 hover:bg-amber-300 text-slate-950 transition cursor-pointer">
+              保存して反映
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'n2r_exchange_state_v1';
+    const IPO_PRICE = 10.0;
+
+    const defaultState = {
+      baseNissinPrice: 3850.0,
+      currentNissinPrice: 3850.0,
+      prevNissinPrice: 3850.0,
+      isAutoSim: true,
+      chartSpan: 30,
+      shares: 100,
+      avgCost: 10,
+      cupUnitPrice: 180,
+      history: [],
+      news: [
+        {
+          id: 1,
+          tag: 'IR公示',
+          time: '本日 08:15',
+          text: '二高ラーメン証券取引所（N2R）稼働開始。初期発行10円を基準に日清食品HD（2897）株価へ完全連動します。'
+        },
+        {
+          id: 2,
+          tag: 'ケトル稼働',
+          time: '本日 12:05',
+          text: '昼休みピークに向け電気ケトル沸騰完了。周辺にコンビニがないためお湯待ち列は早めの移動がおすすめです。'
+        },
+        {
+          id: 3,
+          tag: '入荷速報',
+          time: '昨日 16:40',
+          text: 'カップヌードル オリジナル／カレー／シーフードを入荷しました。'
+        }
+      ]
+    };
+
+    function calcN2rPrice(nissinPrice, baseNissinPrice) {
+      if (!baseNissinPrice || baseNissinPrice <= 0) return IPO_PRICE;
+      return Number((IPO_PRICE * (nissinPrice / baseNissinPrice)).toFixed(2));
+    }
+
+    function buildInitialHistory(basePrice, currentPrice) {
+      const pts = [];
+      const now = Date.now();
+      const total = 36;
+      for (let i = 0; i < total; i++) {
+        const progress = i / (total - 1);
+        const wave = Math.sin(i * 0.55) * 18 + Math.cos(i * 0.25) * 10;
+        const interpolated = basePrice + (currentPrice - basePrice) * progress + (i === total - 1 ? 0 : wave);
+        const nissinVal = Number(Math.max(500, interpolated).toFixed(1));
+        const d = new Date(now - (total - 1 - i) * 60000);
+        const label = d.toTimeString().slice(0, 8);
+        pts.push({
+          time: label,
+          nissin: nissinVal,
+          n2r: calcN2rPrice(nissinVal, basePrice)
+        });
+      }
+      return pts;
+    }
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          return {
+            ...defaultState,
+            ...parsed,
+            history: Array.isArray(parsed.history) && parsed.history.length > 1
+              ? parsed.history
+              : buildInitialHistory(parsed.baseNissinPrice || 3850, parsed.currentNissinPrice || 3850),
+            news: Array.isArray(parsed.news) && parsed.news.length > 0 ? parsed.news : defaultState.news
+          };
+        }
+      } catch (e) {
+        console.warn('Failed to load state:', e);
+      }
+      const init = { ...defaultState };
+      init.history = buildInitialHistory(init.baseNissinPrice, init.currentNissinPrice);
+      return init;
+    }
+
+    let state = loadState();
+    let hoverIndex = null;
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {
+        console.warn('Failed to save state:', e);
+      }
+    }
+
+    function formatYen(val, decimals = 2) {
+      return '¥' + Number(val).toLocaleString('ja-JP', {
+        minimumFractionDigits: decimals,
+        maximumFractionDigits: decimals
+      });
+    }
+
+    function formatSignedPct(pct) {
+      const sign = pct > 0 ? '+' : '';
+      return `${sign}${pct.toFixed(2)}%`;
+    }
+
+    function updateClock() {
+      const now = new Date();
+      document.getElementById('clockDisplay').textContent = now.toTimeString().slice(0, 8);
+    }
+
+    function renderAll() {
+      const n2rPrice = calcN2rPrice(state.currentNissinPrice, state.baseNissinPrice);
+      const ratio = state.baseNissinPrice > 0 ? state.currentNissinPrice / state.baseNissinPrice : 1;
+      const pctFromBase = (ratio - 1) * 100;
+      const diffFromBase = n2rPrice - IPO_PRICE;
+
+      const nissinDiff = state.currentNissinPrice - state.prevNissinPrice;
+      const nissinPct = state.prevNissinPrice > 0 ? (nissinDiff / state.prevNissinPrice) * 100 : 0;
+
+      // Top ticker
+      document.getElementById('tickerNissin').textContent = `¥${state.currentNissinPrice.toLocaleString('ja-JP', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}`;
+      const tickerDiffEl = document.getElementById('tickerNissinDiff');
+      tickerDiffEl.textContent = `${nissinDiff >= 0 ? '+' : ''}${nissinDiff.toFixed(1)} (${formatSignedPct(nissinPct)})`;
+      tickerDiffEl.className = `tabular-nums ${nissinDiff >= 0 ? 'text-emerald-400' : 'text-rose-400'}`;
+
+      document.getElementById('tickerN2r').textContent = formatYen(n2rPrice, 2);
+      document.getElementById('tickerRatio').textContent = `${ratio.toFixed(4)}x`;
+
+      // Mode badge & button
+      const modeBadge = document.getElementById('modeBadge');
+      const toggleBtn = document.getElementById('toggleFeedBtn');
+      const manualPanel = document.getElementById('manualOverridePanel');
+      const sourceLabel = document.getElementById('nissinSourceLabel');
+
+      if (state.isAutoSim) {
+        modeBadge.textContent = '● 市場リアルタイム連動中';
+        modeBadge.className = 'px-2.5 py-0.5 text-xs font-mono rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30';
+        toggleBtn.textContent = 'モード切替：手動実数値入力へ';
+        manualPanel.classList.add('hidden');
+        sourceLabel.textContent = 'LIVE SIM (2897)';
+      } else {
+        modeBadge.textContent = '✎ 手動実数値モード';
+        modeBadge.className = 'px-2.5 py-0.5 text-xs font-mono rounded bg-amber-500/15 text-amber-300 border border-amber-500/30';
+        toggleBtn.textContent = 'モード切替：自動連動へ戻す';
+        manualPanel.classList.remove('hidden');
+        sourceLabel.textContent = 'MANUAL TSE (2897)';
+      }
+
+      // KPI 1: N2R
+      document.getElementById('n2rPriceDisplay').textContent = formatYen(n2rPrice, 2);
+      const n2rChgEl = document.getElementById('n2rChangeDisplay');
+      n2rChgEl.textContent = formatSignedPct(pctFromBase);
+      n2rChgEl.className = `text-sm font-mono font-semibold tabular-nums ${pctFromBase >= 0 ? 'text-emerald-400' : 'text-rose-400'}`;
+      document.getElementById('n2rDiffYenDisplay').textContent =
+        `基準(¥10.00)比: ${diffFromBase >= 0 ? '+' : ''}${formatYen(diffFromBase, 2)}`;
+
+      // KPI 2: Nissin
+      document.getElementById('nissinPriceDisplay').textContent =
+        '¥' + state.currentNissinPrice.toLocaleString('ja-JP', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+      const nissinChgEl = document.getElementById('nissinChangeDisplay');
+      nissinChgEl.textContent = formatSignedPct(nissinPct);
+      nissinChgEl.className = `text-sm font-mono font-semibold tabular-nums ${nissinPct >= 0 ? 'text-emerald-400' : 'text-rose-400'}`;
+      document.getElementById('baseNissinDisplay').textContent =
+        `10円基準時の日清株価: ¥${state.baseNissinPrice.toLocaleString('ja-JP', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}`;
+
+      // Formula proof panel
+      document.getElementById('liveFormulaCalc').textContent =
+        `= 10円 × (${state.currentNissinPrice.toFixed(1)} ÷ ${state.baseNissinPrice.toFixed(1)}) = ${formatYen(n2rPrice, 2)}`;
+      document.getElementById('proofBaseNissin').textContent =
+        `¥${state.baseNissinPrice.toLocaleString('ja-JP', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}`;
+      document.getElementById('proofMultiplier').textContent = `${ratio.toFixed(4)}x`;
+      document.getElementById('proofBreakeven').textContent =
+        `¥${state.baseNissinPrice.toLocaleString('ja-JP', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}`;
+
+      // Sync inputs if not focused
+      const sharesEl = document.getElementById('sharesInput');
+      const avgCostEl = document.getElementById('avgCostInput');
+      const cupUnitEl = document.getElementById('cupUnitPriceInput');
+      const manualInputEl = document.getElementById('manualNissinInput');
+
+      if (document.activeElement !== sharesEl) sharesEl.value = state.shares;
+      if (document.activeElement !== avgCostEl) avgCostEl.value = state.avgCost;
+      if (document.activeElement !== cupUnitEl) cupUnitEl.value = state.cupUnitPrice;
+      if (document.activeElement !== manualInputEl) manualInputEl.value = state.currentNissinPrice.toFixed(1);
+
+      updatePortfolio(n2rPrice);
+      renderNews();
+      drawChart();
+    }
+
+    function updatePortfolio(currentN2rOverride) {
+      const n2rPrice = typeof currentN2rOverride === 'number'
+        ? currentN2rOverride
+        : calcN2rPrice(state.currentNissinPrice, state.baseNissinPrice);
+
+      const shares = Math.max(0, Number(document.getElementById('sharesInput').value) || 0);
+      const avgCost = Math.max(0, Number(document.getElementById('avgCostInput').value) || 0);
+      const cupPrice = Math.max(1, Number(document.getElementById('cupUnitPriceInput').value) || 180);
+
+      state.shares = shares;
+      state.avgCost = avgCost;
+      state.cupUnitPrice = cupPrice;
+      saveState();
+
+      const value = shares * n2rPrice;
+      const cost = shares * avgCost;
+      const pnl = value - cost;
+      const pnlPct = cost > 0 ? (pnl / cost) * 100 : 0;
+      const cupsExact = value / cupPrice;
+      const cupsWhole = Math.floor(cupsExact);
+
+      document.getElementById('holdingsValueDisplay').textContent = '¥' + Math.round(value).toLocaleString('ja-JP');
+      const hPnlEl = document.getElementById('holdingsPnlDisplay');
+      hPnlEl.textContent = `含み損益: ${pnl >= 0 ? '+' : '-'}¥${Math.abs(Math.round(pnl)).toLocaleString('ja-JP')} (${formatSignedPct(pnlPct)})`;
+      hPnlEl.className = `text-xs font-mono mt-1.5 tabular-nums ${pnl >= 0 ? 'text-emerald-400' : 'text-rose-400'}`;
+
+      document.getElementById('cupPriceBadge').textContent = `@¥${cupPrice}/個`;
+      document.getElementById('cupCountDisplay').textContent = cupsExact.toFixed(2);
+      document.getElementById('cupWholeDisplay').textContent = `即交換可能目安: ${cupsWhole}個（1個¥${cupPrice}換算）`;
+
+      document.getElementById('simCostBasis').textContent = '¥' + Math.round(cost).toLocaleString('ja-JP');
+      document.getElementById('simCurrentValue').textContent = '¥' + Math.round(value).toLocaleString('ja-JP');
+      const simPnlEl = document.getElementById('simPnl');
+      simPnlEl.textContent = `${pnl >= 0 ? '+' : '-'}¥${Math.abs(Math.round(pnl)).toLocaleString('ja-JP')} (${formatSignedPct(pnlPct)})`;
+      simPnlEl.className = `font-bold tabular-nums ${pnl >= 0 ? 'text-emerald-400' : 'text-rose-400'}`;
+      document.getElementById('simCups').textContent = `${cupsExact.toFixed(2)} 個`;
+    }
+
+    function toggleFeedMode() {
+      state.isAutoSim = !state.isAutoSim;
+      saveState();
+      renderAll();
+    }
+
+    function applyManualNissinPrice() {
+      const val = parseFloat(document.getElementById('manualNissinInput').value);
+      if (!val || val <= 0) return;
+      pushPricePoint(Number(val.toFixed(1)));
+    }
+
+    function pushPricePoint(newNissinPrice) {
+      state.prevNissinPrice = state.currentNissinPrice;
+      state.currentNissinPrice = Number(Math.max(100, newNissinPrice).toFixed(1));
+      const nowLabel = new Date().toTimeString().slice(0, 8);
+      state.history.push({
+        time: nowLabel,
+        nissin: state.currentNissinPrice,
+        n2r: calcN2rPrice(state.currentNissinPrice, state.baseNissinPrice)
+      });
+      if (state.history.length > 200) {
+        state.history = state.history.slice(-200);
+      }
+      saveState();
+      renderAll();
+    }
+
+    function tickSimulation() {
+      if (!state.isAutoSim) return;
+      // Mean-reverting gentle market movement around baseNissinPrice
+      const drift = (state.baseNissinPrice - state.currentNissinPrice) * 0.04;
+      const shock = (Math.random() - 0.495) * (state.baseNissinPrice * 0.0045);
+      const nextNissin = state.currentNissinPrice + drift + shock;
+      pushPricePoint(nextNissin);
+    }
+
+    function setChartSpan(span, btnEl) {
+      state.chartSpan = span;
+      document.querySelectorAll('.chart-span-btn').forEach(el => {
+        el.className = 'chart-span-btn px-2.5 py-1 text-xs font-mono rounded text-terminal-muted hover:text-white cursor-pointer';
+      });
+      if (btnEl) {
+        btnEl.className = 'chart-span-btn px-2.5 py-1 text-xs font-mono rounded bg-terminal-panel2 text-white cursor-pointer';
+      }
+      saveState();
+      drawChart();
+    }
+
+    function getVisiblePoints() {
+      const all = state.history.map(p => ({
+        ...p,
+        n2r: calcN2rPrice(p.nissin, state.baseNissinPrice)
+      }));
+      if (state.chartSpan >= all.length) return all;
+      return all.slice(-state.chartSpan);
+    }
+
+    function drawChart() {
+      const canvas = document.getElementById('priceChart');
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) return;
+
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = Math.round(rect.width * dpr);
+      canvas.height = Math.round(rect.height * dpr);
+
+      const ctx = canvas.getContext('2d');
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      const w = rect.width;
+      const h = rect.height;
+      const pad = { top: 18, right: 62, bottom: 26, left: 14 };
+      const plotW = w - pad.left - pad.right;
+      const plotH = h - pad.top - pad.bottom;
+
+      ctx.clearRect(0, 0, w, h);
+
+      const pts = getVisiblePoints();
+      if (pts.length < 2) return;
+
+      const values = pts.map(p => p.n2r);
+      let minV = Math.min(...values, IPO_PRICE);
+      let maxV = Math.max(...values, IPO_PRICE);
+      const spanV = Math.max(0.4, maxV - minV);
+      minV -= spanV * 0.15;
+      maxV += spanV * 0.15;
+
+      const highV = Math.max(...values);
+      const lowV = Math.min(...values);
+      document.getElementById('rangeHighLow').textContent =
+        `期間高値: ${formatYen(highV, 2)} / 期間安値: ${formatYen(lowV, 2)}`;
+      document.getElementById('lastUpdateText').textContent =
+        `最終更新: ${pts[pts.length - 1].time}`;
+
+      const yForVal = (v) => pad.top + plotH * (1 - (v - minV) / (maxV - minV));
+      const xForIdx = (i) => pad.left + (plotW * i) / (pts.length - 1);
+
+      // Horizontal grid lines & right axis labels
+      ctx.font = '11px ui-monospace, SFMono-Regular, Menlo, monospace';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      const gridRows = 4;
+      for (let r = 0; r <= gridRows; r++) {
+        const val = minV + ((maxV - minV) * r) / gridRows;
+        const y = yForVal(val);
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.10)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(pad.left, y);
+        ctx.lineTo(w - pad.right, y);
+        ctx.stroke();
+
+        ctx.fillStyle = '#8da0bc';
+        ctx.fillText(`¥${val.toFixed(2)}`, w - pad.right + 6, y);
+      }
+
+      // IPO ¥10.00 reference line
+      if (IPO_PRICE >= minV && IPO_PRICE <= maxV) {
+        const y10 = yForVal(IPO_PRICE);
+        ctx.save();
+        ctx.setLineDash([4, 4]);
+        ctx.strokeStyle = 'rgba(245, 158, 11, 0.55)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(pad.left, y10);
+        ctx.lineTo(w - pad.right, y10);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Area fill
+      const isUp = pts[pts.length - 1].n2r >= IPO_PRICE;
+      const strokeColor = isUp ? '#10b981' : '#f43f5e';
+      const grad = ctx.createLinearGradient(0, pad.top, 0, pad.top + plotH);
+      if (isUp) {
+        grad.addColorStop(0, 'rgba(16, 185, 129, 0.28)');
+        grad.addColorStop(1, 'rgba(16, 185, 129, 0.0)');
+      } else {
+        grad.addColorStop(0, 'rgba(244, 63, 94, 0.28)');
+        grad.addColorStop(1, 'rgba(244, 63, 94, 0.0)');
+      }
+
+      ctx.beginPath();
+      pts.forEach((p, i) => {
+        const x = xForIdx(i);
+        const y = yForVal(p.n2r);
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+      ctx.lineTo(xForIdx(pts.length - 1), pad.top + plotH);
+      ctx.lineTo(xForIdx(0), pad.top + plotH);
+      ctx.closePath();
+      ctx.fillStyle = grad;
+      ctx.fill();
+
+      // Main line
+      ctx.beginPath();
+      pts.forEach((p, i) => {
+        const x = xForIdx(i);
+        const y = yForVal(p.n2r);
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+      ctx.strokeStyle = strokeColor;
+      ctx.lineWidth = 2.2;
+      ctx.stroke();
+
+      // X axis labels (start, mid, end)
+      ctx.fillStyle = '#8da0bc';
+      ctx.textBaseline = 'top';
+      [0, Math.floor((pts.length - 1) / 2), pts.length - 1].forEach((idx, posIdx) => {
+        const x = xForIdx(idx);
+        ctx.textAlign = posIdx === 0 ? 'left' : posIdx === 2 ? 'right' : 'center';
+        ctx.fillText(pts[idx].time, x, h - pad.bottom + 8);
+      });
+
+      // Hover crosshair
+      if (hoverIndex !== null && hoverIndex >= 0 && hoverIndex < pts.length) {
+        const hp = pts[hoverIndex];
+        const hx = xForIdx(hoverIndex);
+        const hy = yForVal(hp.n2r);
+
+        ctx.strokeStyle = 'rgba(226, 232, 240, 0.35)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(hx, pad.top);
+        ctx.lineTo(hx, pad.top + plotH);
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(hx, hy, 4.5, 0, Math.PI * 2);
+        ctx.fillStyle = '#ffffff';
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = strokeColor;
+        ctx.stroke();
+      }
+    }
+
+    function bindChartHover() {
+      const canvas = document.getElementById('priceChart');
+      const tooltip = document.getElementById('chartTooltip');
+
+      const handleMove = (clientX, clientY) => {
+        const pts = getVisiblePoints();
+        if (pts.length < 2) return;
+        const rect = canvas.getBoundingClientRect();
+        const padLeft = 14;
+        const padRight = 62;
+        const plotW = rect.width - padLeft - padRight;
+        const relX = Math.max(0, Math.min(plotW, clientX - rect.left - padLeft));
+        const idx = Math.round((relX / plotW) * (pts.length - 1));
+        hoverIndex = idx;
+        drawChart();
+
+        const p = pts[idx];
+        tooltip.innerHTML = `
+          <div class="text-terminal-muted">${p.time}</div>
+          <div class="text-white font-bold mt-0.5">N2R: ${formatYen(p.n2r, 2)}</div>
+          <div class="text-sky-300">日清(2897): ¥${p.nissin.toFixed(1)}</div>
+        `;
+        tooltip.classList.remove('hidden');
+        const leftPos = Math.min(rect.width - 150, Math.max(8, clientX - rect.left + 12));
+        const topPos = Math.max(8, clientY - rect.top - 52);
+        tooltip.style.left = `${leftPos}px`;
+        tooltip.style.top = `${topPos}px`;
+      };
+
+      canvas.addEventListener('mousemove', (e) => handleMove(e.clientX, e.clientY));
+      canvas.addEventListener('mouseleave', () => {
+        hoverIndex = null;
+        tooltip.classList.add('hidden');
+        drawChart();
+      });
+      canvas.addEventListener('touchmove', (e) => {
+        if (e.touches.length > 0) {
+          handleMove(e.touches[0].clientX, e.touches[0].clientY);
+        }
+      }, { passive: true });
+    }
+
+    function renderNews() {
+      const container = document.getElementById('newsList');
+      container.innerHTML = state.news.map(item => `
+        <div class="bg-terminal-bg/90 border border-terminal-border/80 rounded-lg p-3">
+          <div class="flex items-center justify-between gap-2 text-[11px] font-mono">
+            <span class="px-2 py-0.5 rounded bg-amber-500/15 text-amber-300 font-semibold">${escapeHtml(item.tag)}</span>
+            <span class="text-terminal-muted">${escapeHtml(item.time)}</span>
+          </div>
+          <p class="text-xs sm:text-sm text-terminal-text mt-1.5 leading-relaxed">${escapeHtml(item.text)}</p>
+        </div>
+      `).join('');
+    }
+
+    function addNewsItem(e) {
+      e.preventDefault();
+      const input = document.getElementById('newsInput');
+      const tag = document.getElementById('newsTagSelect').value;
+      const text = input.value.trim();
+      if (!text) return;
+
+      const now = new Date();
+      const timeStr = `${now.getMonth() + 1}/${now.getDate()} ${now.toTimeString().slice(0, 5)}`;
+      state.news.unshift({
+        id: Date.now(),
+        tag,
+        time: timeStr,
+        text
+      });
+      input.value = '';
+      saveState();
+      renderNews();
+    }
+
+    function openSettingsModal() {
+      document.getElementById('settingBaseNissin').value = state.baseNissinPrice;
+      document.getElementById('settingCurrentNissin').value = state.currentNissinPrice;
+      document.getElementById('settingsModal').classList.remove('hidden');
+    }
+
+    function closeSettingsModal() {
+      document.getElementById('settingsModal').classList.add('hidden');
+    }
+
+    function saveSettingsModal() {
+      const baseVal = parseFloat(document.getElementById('settingBaseNissin').value);
+      const currVal = parseFloat(document.getElementById('settingCurrentNissin').value);
+      if (!baseVal || baseVal <= 0 || !currVal || currVal <= 0) return;
+
+      state.baseNissinPrice = Number(baseVal.toFixed(1));
+      state.prevNissinPrice = state.currentNissinPrice;
+      state.currentNissinPrice = Number(currVal.toFixed(1));
+      state.history.push({
+        time: new Date().toTimeString().slice(0, 8),
+        nissin: state.currentNissinPrice,
+        n2r: calcN2rPrice(state.currentNissinPrice, state.baseNissinPrice)
+      });
+      saveState();
+      closeSettingsModal();
+      renderAll();
+    }
+
+    function resetAllData() {
+      localStorage.removeItem(STORAGE_KEY);
+      state = { ...defaultState };
+      state.history = buildInitialHistory(state.baseNissinPrice, state.currentNissinPrice);
+      saveState();
+      closeSettingsModal();
+      renderAll();
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    window.addEventListener('resize', drawChart);
+    bindChartHover();
+    updateClock();
+    renderAll();
+    setInterval(updateClock, 1000);
+    setInterval(tickSimulation, 3500);
+  </script>
+</body>
+</html>
