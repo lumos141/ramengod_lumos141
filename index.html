@@ -107,16 +107,10 @@
       margin-top: 4px;
       font-variant-numeric: tabular-nums;
     }
-    .nissin-ctrl {
-      margin-top: 10px;
-      display: flex;
-      justify-content: center;
-    }
-    .nissin-ctrl input {
-      width: 130px;
-      padding: 6px 10px;
-      font-size: 15px;
-      border-color: #38bdf8;
+    .nissin-sub {
+      margin-top: 4px;
+      font-size: 11px;
+      color: #94a3b8;
     }
   </style>
 </head>
@@ -149,11 +143,9 @@
         </div>
 
         <div class="nissin-box">
-          <div class="nissin-label">日清の株価</div>
-          <div class="nissin-val" id="nissinView">3850.0円</div>
-          <div class="nissin-ctrl">
-            <input id="nissinInput" type="number" step="0.1" value="3850.0" oninput="onNissinInput()" />
-          </div>
+          <div class="nissin-label">日清の株価 (2897)</div>
+          <div class="nissin-val" id="nissinView">2840.5円</div>
+          <div class="nissin-sub" id="nissinStatus">待機中</div>
         </div>
       </div>
     </div>
@@ -162,24 +154,22 @@
   <script>
     const BASE_NISSIN = 3850.0;
     const IPO_PRICE = 10.0;
-    let nissin = BASE_NISSIN;
-    let history = [3850, 3862, 3845, 3870, 3858, 3880, 3865, 3875, 3855, 3850];
-    let lastRecorded = BASE_NISSIN;
+
+    // ここにGASのウェブアプリURLを入れる
+    const EXTERNAL_PRICE_URL = "";
+    const POLL_INTERVAL_MS = 60000;
+
+    const NISSIN_SERIES = [
+      3050.0, 3055.0, 3214.0, 3063.0, 3166.0, 3132.0,
+      2900.0, 2872.0, 2972.5, 2995.0, 2991.5, 2945.5,
+      2890.0, 2825.5, 2814.0, 2880.0, 2849.5, 2840.5
+    ];
+
+    let nissin = NISSIN_SERIES[NISSIN_SERIES.length - 1];
+    let history = [...NISSIN_SERIES];
 
     function getUnitPrice() {
       return IPO_PRICE * (nissin / BASE_NISSIN);
-    }
-
-    function onNissinInput() {
-      const v = parseFloat(document.getElementById('nissinInput').value);
-      if (!Number.isFinite(v) || v <= 0) return;
-      nissin = v;
-      if (Math.abs(v - lastRecorded) >= 0.1) {
-        history.push(v);
-        if (history.length > 30) history.shift();
-        lastRecorded = v;
-      }
-      render();
     }
 
     function drawChart() {
@@ -231,8 +221,34 @@
       drawChart();
     }
 
+    async function syncExternalPrice() {
+      if (!EXTERNAL_PRICE_URL) {
+        document.getElementById('nissinStatus').textContent = 'URL未設定（内蔵データ表示）';
+        return;
+      }
+      try {
+        const res = await fetch(EXTERNAL_PRICE_URL, { cache: 'no-store' });
+        if (!res.ok) return;
+        const data = await res.json();
+        const price = Number(data.price);
+        if (Number.isFinite(price) && price > 0) {
+          nissin = price;
+          if (history[history.length - 1] !== price) {
+            history.push(price);
+            if (history.length > 30) history.shift();
+          }
+          document.getElementById('nissinStatus').textContent = '自動更新中（60秒ごと）';
+          render();
+        }
+      } catch (_) {
+        document.getElementById('nissinStatus').textContent = '取得失敗（前回値を表示）';
+      }
+    }
+
     window.addEventListener('resize', drawChart);
     render();
+    syncExternalPrice();
+    setInterval(syncExternalPrice, POLL_INTERVAL_MS);
   </script>
 </body>
 </html>
