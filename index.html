@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>二高カップ麺株</title>
+  <title>仙台二高カプヌ販売愛好会 株</title>
   <style>
     * { box-sizing: border-box; }
     body {
@@ -124,7 +124,7 @@
         <div class="inputs">
           <div class="row">
             <label for="shares">自分の株数</label>
-            <div><input id="shares" type="number" min="0" value="100" oninput="render()" /> 株</div>
+            <div><input id="shares" type="number" min="0" value="10" oninput="render()" /> 株</div>
           </div>
           <div class="row">
             <label for="cost">1株の価格</label>
@@ -138,38 +138,41 @@
           <div class="price-main" id="myValue">0円</div>
           <div class="diff" id="myDiff">(±0円)</div>
           <div style="margin-top:10px; font-size:13px; color:#94a3b8;">
-            現在株価：<span id="unitPrice">10.00</span>円/株
+            現在株価：<span id="unitPrice">10.00</span>円/株（10株 <span id="tenSharesPrice">100.0</span>円）
           </div>
         </div>
 
         <div class="nissin-box">
           <div class="nissin-label">日清の株価 (2897)</div>
           <div class="nissin-val" id="nissinView">2840.5円</div>
-          <div class="nissin-sub" id="nissinStatus">待機中</div>
+          <div class="nissin-sub" id="nissinStatus">1ヶ月平均 約2973.8円 → 10株=100円基準</div>
         </div>
       </div>
     </div>
   </div>
 
   <script>
-    const BASE_NISSIN = 3850.0;
-    const IPO_PRICE = 10.0;
+    // 直近1ヶ月（20営業日）の日清食品HD終値平均（10株=100円 → 1株=10円基準）
+    const AVG_NISSIN_1M = 2973.775;
+    const BASE_UNIT_PRICE = 10.0; // 10株 = 100円 → 1株 = 10円
 
-    // ここにGASのウェブアプリURLを入れる
+    // 2026/10/29 〜 2026/11/27 の日次終値推移（古い順→最新）
+    const NISSIN_SERIES = [
+      2951.5, 3040.0, 3050.0, 3055.0, 3214.0, 3063.0,
+      3166.0, 3132.0, 2900.0, 2872.0, 2972.5, 2995.0,
+      2991.5, 2945.5, 2890.0, 2825.5, 2814.0, 2880.0,
+      2849.5, 2840.5
+    ];
+
+    // 任意：GAS等のURLを設定すると定期的に最新株価を反映
     const EXTERNAL_PRICE_URL = "";
     const POLL_INTERVAL_MS = 60000;
-
-    const NISSIN_SERIES = [
-      3050.0, 3055.0, 3214.0, 3063.0, 3166.0, 3132.0,
-      2900.0, 2872.0, 2972.5, 2995.0, 2991.5, 2945.5,
-      2890.0, 2825.5, 2814.0, 2880.0, 2849.5, 2840.5
-    ];
 
     let nissin = NISSIN_SERIES[NISSIN_SERIES.length - 1];
     let history = [...NISSIN_SERIES];
 
-    function getUnitPrice() {
-      return IPO_PRICE * (nissin / BASE_NISSIN);
+    function getUnitPrice(nissinPrice = nissin) {
+      return BASE_UNIT_PRICE * (nissinPrice / AVG_NISSIN_1M);
     }
 
     function drawChart() {
@@ -185,10 +188,10 @@
       const h = rect.height;
       ctx.clearRect(0, 0, w, h);
 
-      const prices = history.map(p => IPO_PRICE * (p / BASE_NISSIN));
+      const prices = history.map(p => getUnitPrice(p));
       const min = Math.min(...prices) * 0.99;
       const max = Math.max(...prices) * 1.01;
-      const span = Math.max(0.1, max - min);
+      const span = Math.max(0.05, max - min);
 
       ctx.strokeStyle = '#38bdf8';
       ctx.lineWidth = 2.5;
@@ -206,10 +209,12 @@
       const shares = Math.max(0, Number(document.getElementById('shares').value) || 0);
       const cost = Math.max(0, Number(document.getElementById('cost').value) || 0);
       const unit = getUnitPrice();
+      const tenShares = unit * 10;
       const total = Math.round(shares * unit);
       const diff = Math.round((unit - cost) * shares);
 
       document.getElementById('unitPrice').textContent = unit.toFixed(2);
+      document.getElementById('tenSharesPrice').textContent = tenShares.toFixed(1);
       document.getElementById('myValue').textContent = `${total.toLocaleString()}円`;
 
       const diffEl = document.getElementById('myDiff');
@@ -222,10 +227,7 @@
     }
 
     async function syncExternalPrice() {
-      if (!EXTERNAL_PRICE_URL) {
-        document.getElementById('nissinStatus').textContent = 'URL未設定（内蔵データ表示）';
-        return;
-      }
+      if (!EXTERNAL_PRICE_URL) return;
       try {
         const res = await fetch(EXTERNAL_PRICE_URL, { cache: 'no-store' });
         if (!res.ok) return;
@@ -237,12 +239,10 @@
             history.push(price);
             if (history.length > 30) history.shift();
           }
-          document.getElementById('nissinStatus').textContent = '自動更新中（60秒ごと）';
+          document.getElementById('nissinStatus').textContent = '外部データ自動同期中（60秒ごと）';
           render();
         }
-      } catch (_) {
-        document.getElementById('nissinStatus').textContent = '取得失敗（前回値を表示）';
-      }
+      } catch (_) {}
     }
 
     window.addEventListener('resize', drawChart);
