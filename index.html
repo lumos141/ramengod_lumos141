@@ -56,7 +56,7 @@
       flex-shrink: 0;
     }
     .card-title {
-      font-size: 16px;
+      font-size: 15px;
       font-weight: 700;
       color: #2563eb;
       letter-spacing: -0.01em;
@@ -164,8 +164,9 @@
     }
     .asset-sub {
       margin-top: 6px;
-      font-size: 12px;
+      font-size: 11px;
       color: #64748b;
+      line-height: 1.4;
     }
   </style>
 </head>
@@ -182,25 +183,25 @@
           <span class="pct-num" id="n2rPct">0.00</span><span class="pct-unit">%</span>
         </div>
         <div class="price-row">
-          <div class="main-price flat" id="n2rPrice">100.0</div>
-          <div class="diff-price flat" id="n2rDiff">0.0</div>
+          <div class="main-price flat" id="n2rPrice">100.00円</div>
+          <div class="diff-price flat" id="n2rDiff">0.00</div>
         </div>
         <div class="canvas-wrap">
           <canvas id="chartN2R"></canvas>
         </div>
       </div>
 
-      <!-- ② 日清食品HD 株価 -->
+      <!-- ② 日清＋世界大手複合指数 -->
       <div class="market-card">
         <div class="card-header">
           <div class="badge-icon" style="color:#dc2626;">●</div>
-          <div class="card-title">日清食品HD株価指数（2897）</div>
+          <div class="card-title">日清・世界大手複合株価指数（2897+Global）</div>
         </div>
         <div class="pct-row flat" id="nissinPctBox">
           <span class="pct-num" id="nissinPct">0.00</span><span class="pct-unit">%</span>
         </div>
         <div class="price-row">
-          <div class="main-price flat" id="nissinPrice">2973.8</div>
+          <div class="main-price flat" id="nissinPrice">2973.8円</div>
           <div class="diff-price flat" id="nissinDiff">0.0</div>
         </div>
         <div class="canvas-wrap">
@@ -227,17 +228,29 @@
         <div class="asset-main" id="myValue">100円</div>
         <div class="asset-diff flat" id="myDiff">(±0円)</div>
         <div class="asset-sub">
-          1株あたり：<span id="unitPrice">10.00</span>円 ／ 基準：1ヶ月平均 2973.8円 ＝ 10株 100円
+          1株あたり：<span id="unitPrice">10.00</span>円 ／ 連動構成：日清60%・Anthropic15%・NVIDIA10%・Apple5%・Microsoft5%・トヨタ5%
         </div>
       </div>
     </div>
   </div>
 
   <script>
-    const BASE_NISSIN = 2973.8; // 直近1ヶ月平均株価（基準赤ライン）
-    const BASE_N2R_10 = 100.0;  // 10株 = 100円（基準赤ライン）
-    const MAX_POINTS = 48;
+    const BASE_INDEX = 2973.8; // 基準赤ライン（1ヶ月平均 2973.8円）
+    const BASE_N2R_10 = 100.0; // 10株 = 100円（基準赤ライン）
+    const MAX_POINTS = 56;
 
+    // 各企業の基準値とウェイト
+    const BASKET = {
+      nissin:    { base: 2973.8, cur: 2964.0, weight: 0.60, vol: 0.0022 }, // 日清食品HD
+      anthropic: { base: 1000.0, cur: 1012.0, weight: 0.15, vol: 0.0085 }, // Anthropic（AIモメンタム枠）
+      nvidia:    { base: 140.0,  cur: 141.2,  weight: 0.10, vol: 0.0065 }, // NVIDIA
+      apple:     { base: 230.0,  cur: 229.4,  weight: 0.05, vol: 0.0035 }, // Apple
+      microsoft: { base: 430.0,  cur: 431.5,  weight: 0.05, vol: 0.0035 }, // Microsoft
+      toyota:    { base: 2700.0, cur: 2692.0, weight: 0.05, vol: 0.0030 }  // トヨタ自動車
+    };
+
+    let regime = 0;       // 市場レジーム（上昇・レンジ・押し目）
+    let regimeSteps = 0;  // 現在のレジーム継続カウント
     let history = [];
 
     function formatTime(date) {
@@ -247,34 +260,60 @@
       return `${h}:${m}:${s}`;
     }
 
+    function computeCompositeIndex() {
+      let weightedRatio = 0;
+      for (const key of Object.keys(BASKET)) {
+        const asset = BASKET[key];
+        weightedRatio += (asset.cur / asset.base) * asset.weight;
+      }
+      return Math.round(BASE_INDEX * weightedRatio * 10) / 10;
+    }
+
+    function stepMarket() {
+      if (regimeSteps <= 0) {
+        const regimes = [-0.0014, -0.0005, 0.0, 0.0006, 0.0016];
+        regime = regimes[Math.floor(Math.random() * regimes.length)];
+        regimeSteps = 5 + Math.floor(Math.random() * 9);
+      }
+      regimeSteps--;
+
+      // ときどきAnthropicやテック株の急騰・急落イベントが発生
+      const aiShock = Math.random() < 0.14 ? (Math.random() - 0.45) * 0.022 : 0;
+
+      for (const key of Object.keys(BASKET)) {
+        const asset = BASKET[key];
+        const noise = (Math.random() - 0.5) * 2 * asset.vol;
+        const meanRevert = ((asset.base - asset.cur) / asset.base) * 0.04;
+        const techBoost = (key === 'anthropic' || key === 'nvidia') ? aiShock : aiShock * 0.15;
+        const pctMove = regime + noise + meanRevert + techBoost;
+
+        asset.cur = asset.cur * (1 + pctMove);
+        asset.cur = Math.max(asset.base * 0.88, Math.min(asset.base * 1.14, asset.cur));
+      }
+
+      return computeCompositeIndex();
+    }
+
     function initHistory() {
       const now = Date.now();
-      let cur = 2962.0;
       for (let i = MAX_POINTS - 1; i >= 0; i--) {
-        const delta = (Math.random() - 0.48) * 10;
-        cur = Math.round(Math.max(2915, Math.min(3030, cur + delta)) * 10) / 10;
+        const idxVal = stepMarket();
         history.push({
           time: formatTime(new Date(now - i * 2000)),
-          nissin: cur
+          indexVal: idxVal
         });
       }
     }
 
-    function toN2R10(nissinPrice) {
-      return BASE_N2R_10 * (nissinPrice / BASE_NISSIN);
+    function toN2R10(indexVal) {
+      return BASE_N2R_10 * (indexVal / BASE_INDEX);
     }
 
     function tickPrice() {
-      const last = history[history.length - 1].nissin;
-      const steps = [-4.5, -3.0, -2.0, -1.0, -0.5, 0.5, 1.0, 2.0, 3.0, 4.5];
-      const delta = steps[Math.floor(Math.random() * steps.length)];
-      const pullToMean = (BASE_NISSIN - last) * 0.03;
-      let next = Math.round((last + delta + pullToMean) * 10) / 10;
-      next = Math.max(2900.0, Math.min(3050.0, next));
-
+      const idxVal = stepMarket();
       history.push({
         time: formatTime(new Date()),
-        nissin: next
+        indexVal: idxVal
       });
       if (history.length > MAX_POINTS) history.shift();
       render();
@@ -293,7 +332,7 @@
       const h = rect.height;
       ctx.clearRect(0, 0, w, h);
 
-      const padLeft = 52;
+      const padLeft = 54;
       const padRight = 10;
       const padTop = 14;
       const padBottom = 26;
@@ -303,7 +342,7 @@
       const allVals = [...values, baseline];
       const rawMin = Math.min(...allVals);
       const rawMax = Math.max(...allVals);
-      const margin = Math.max((rawMax - rawMin) * 0.25, baseline * 0.002);
+      const margin = Math.max((rawMax - rawMin) * 0.22, baseline * 0.002);
       const minVal = rawMin - margin;
       const maxVal = rawMax + margin;
       const span = maxVal - minVal;
@@ -312,7 +351,7 @@
       const getY = (v) => padTop + plotH - ((v - minVal) / span) * plotH;
       const baseY = getY(baseline);
 
-      // 横グリッド＆縦軸ラベル（4段階）
+      // 横グリッド＆縦軸ラベル
       ctx.font = '11px -apple-system, sans-serif';
       ctx.textAlign = 'right';
       ctx.textBaseline = 'middle';
@@ -332,7 +371,7 @@
         ctx.fillText(val.toFixed(decimals), padLeft - 6, y);
       }
 
-      // 横軸（時間ラベル：3点）
+      // 横軸（時間ラベル）
       ctx.textAlign = 'center';
       ctx.textBaseline = 'top';
       const labelIndices = [0, Math.floor((values.length - 1) / 2), values.length - 1];
@@ -349,7 +388,6 @@
         ctx.fillText(times[idx], x, padTop + plotH + 7);
       });
 
-      // 折れ線パス構築
       const points = values.map((v, i) => ({ x: getX(i), y: getY(v) }));
 
       // 基準ラインより上の水色塗りつぶし
@@ -409,11 +447,11 @@
 
     function render() {
       const latest = history[history.length - 1];
-      const nissinCur = latest.nissin;
-      const nissinDiff = nissinCur - BASE_NISSIN;
-      const nissinPct = (nissinDiff / BASE_NISSIN) * 100;
+      const idxCur = latest.indexVal;
+      const idxDiff = idxCur - BASE_INDEX;
+      const idxPct = (idxDiff / BASE_INDEX) * 100;
 
-      const n2r10Cur = toN2R10(nissinCur);
+      const n2r10Cur = toN2R10(idxCur);
       const n2r10Diff = n2r10Cur - BASE_N2R_10;
       const n2r10Pct = (n2r10Diff / BASE_N2R_10) * 100;
 
@@ -425,13 +463,13 @@
       applyColorClass(document.getElementById('n2rPrice'), n2r10Diff);
       applyColorClass(document.getElementById('n2rDiff'), n2r10Diff);
 
-      // ② 日清株価表示
-      document.getElementById('nissinPct').textContent = `${nissinPct >= 0 ? '+' : ''}${nissinPct.toFixed(2)}`;
-      document.getElementById('nissinPrice').textContent = `${nissinCur.toFixed(1)}円`;
-      document.getElementById('nissinDiff').textContent = `${nissinDiff >= 0 ? '+' : ''}${nissinDiff.toFixed(1)}`;
-      applyColorClass(document.getElementById('nissinPctBox'), nissinDiff);
-      applyColorClass(document.getElementById('nissinPrice'), nissinDiff);
-      applyColorClass(document.getElementById('nissinDiff'), nissinDiff);
+      // ② 複合株価指数表示
+      document.getElementById('nissinPct').textContent = `${idxPct >= 0 ? '+' : ''}${idxPct.toFixed(2)}`;
+      document.getElementById('nissinPrice').textContent = `${idxCur.toFixed(1)}円`;
+      document.getElementById('nissinDiff').textContent = `${idxDiff >= 0 ? '+' : ''}${idxDiff.toFixed(1)}`;
+      applyColorClass(document.getElementById('nissinPctBox'), idxDiff);
+      applyColorClass(document.getElementById('nissinPrice'), idxDiff);
+      applyColorClass(document.getElementById('nissinDiff'), idxDiff);
 
       // 自分の資産計算
       const shares = Math.max(0, Number(document.getElementById('shares').value) || 0);
@@ -450,11 +488,11 @@
 
       // グラフ描画
       const times = history.map(h => h.time);
-      const nissinVals = history.map(h => h.nissin);
-      const n2r10Vals = history.map(h => toN2R10(h.nissin));
+      const idxVals = history.map(h => h.indexVal);
+      const n2r10Vals = history.map(h => toN2R10(h.indexVal));
 
       drawOandaChart('chartN2R', n2r10Vals, times, BASE_N2R_10, 2);
-      drawOandaChart('chartNissin', nissinVals, times, BASE_NISSIN, 1);
+      drawOandaChart('chartNissin', idxVals, times, BASE_INDEX, 1);
     }
 
     initHistory();
